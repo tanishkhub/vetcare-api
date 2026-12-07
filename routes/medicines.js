@@ -44,4 +44,34 @@ router.get('/filter', async (req, res) => {
 });
 
 
+// Update a medicine
+router.put('/:id', async (req, res) => {
+  try {
+    const medicine = await Medicine.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!medicine) {
+      return res.status(404).json({ message: 'Medicine not found' });
+    }
+    res.json(medicine);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// Delete a medicine and its stock records
+router.delete('/:id', async (req, res) => {
+  try {
+    const medicine = await Medicine.findByIdAndDelete(req.params.id);
+    if (!medicine) {
+      return res.status(404).json({ message: 'Medicine not found' });
+    }
+    await MedicineStock.deleteMany({ medicineId: req.params.id });
+    res.json({ message: 'Medicine and its stock deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 module.exports = router;

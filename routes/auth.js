@@ -7,12 +7,18 @@ const VaccineStock = require('../models/vaccinestock');
 const MedicineStock = require('../models/medicinestock');
 const router = express.Router();
 
-// Secret key for JWT (should be stored securely in an environment variable)
-const JWT_SECRET = 'hakunamatata';
+const JWT_SECRET = process.env.JWT_SECRET || 'vetcare-dev-secret';
+if (!process.env.JWT_SECRET) {
+  console.warn('JWT_SECRET is not set - using an insecure development secret.');
+}
 
 // Login route
 router.post('/login', async (req, res) => {
   const { username, password } = req.body;
+
+  if (!username || !password) {
+    return res.status(400).json({ message: 'Username and password are required' });
+  }
 
   try {
     // Find user by username
@@ -28,7 +34,7 @@ router.post('/login', async (req, res) => {
     }
 
     // Generate JWT
-    const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '8h' });
 
     res.json({ token });
   } catch (error) {
@@ -39,7 +45,8 @@ router.post('/login', async (req, res) => {
 
 // Middleware to protect routes
 const authMiddleware = (req, res, next) => {
-  const token = req.header('Authorization').replace('Bearer ', '');
+  const authHeader = req.header('Authorization') || '';
+  const token = authHeader.replace('Bearer ', '');
 
   if (!token) {
     return res.status(401).json({ message: 'No token, authorization denied' });
@@ -146,7 +153,7 @@ router.get('/scheduler', async (req, res) => {
     `;
 
     // Send notification
-    await sendExpiryNotification(message); // Assumes sendExpiryNotification supports HTML
+    await sendExpiryNotification(message);
 
     res.send('Expiry notification sent successfully.');
   } catch (error) {
@@ -154,10 +161,5 @@ router.get('/scheduler', async (req, res) => {
     res.status(500).send('Internal Server Error');
   }
 });
-
-module.exports = router;
-
-module.exports = { router, authMiddleware };
-
 
 module.exports = { router, authMiddleware };

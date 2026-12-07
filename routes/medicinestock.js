@@ -65,19 +65,19 @@ router.put('/put/:id', async (req, res) => {
   }
 });
 
-// Delete medicine stock by ID if quantity is 0
+// Delete medicine stock by ID
 router.delete('/delete/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Attempt to delete the medicine by ID
-    await MedicineStock.findByIdAndDelete(id);
+    const deleted = await MedicineStock.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ message: 'Medicine stock not found' });
+    }
 
-    // Send a success response
     res.json({ message: 'Medicine deleted successfully' });
   } catch (error) {
-    // Handle errors
-    res.status(500).json({ message: 'Error deleting medicine', error });
+    res.status(500).json({ message: 'Error deleting medicine' });
   }
 });
 

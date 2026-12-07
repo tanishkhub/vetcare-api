@@ -71,14 +71,14 @@ router.delete('/delete/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Attempt to delete the vaccine stock by ID
-    await VaccineStock.findByIdAndDelete(id);
+    const deleted = await VaccineStock.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ message: 'Vaccine stock not found' });
+    }
 
-    // Send a success response
     res.json({ message: 'Vaccine deleted successfully' });
   } catch (error) {
-    // Handle errors
-    res.status(500).json({ message: 'Error deleting vaccine', error });
+    res.status(500).json({ message: 'Error deleting vaccine' });
   }
 });
 

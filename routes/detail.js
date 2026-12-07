@@ -6,7 +6,7 @@ const Detail = require('../models/detail');
 // Route to add details for a patient
 router.post('/:patientId', async (req, res) => {
   const { patientId } = req.params;
-  const { type, name, brand, mrp, nextAppointmentDate, ownerName, patientName, species, age, sex, mobileNumber } = req.body;
+  const { type, name, brand, mrp, quantity, nextAppointmentDate, ownerName, patientName, species, age, sex, mobileNumber } = req.body;
 
   try {
     // Find the patient by ID
@@ -22,6 +22,7 @@ router.post('/:patientId', async (req, res) => {
       name,
       brand,
       mrp,
+      quantity,
       nextAppointmentDate,
       ownerName,
       patientName,
@@ -40,27 +41,89 @@ router.post('/:patientId', async (req, res) => {
 
     res.status(201).json({ message: 'Detail added successfully', detail: newDetail });
   } catch (error) {
-    res.status(500).json({ message: 'Error adding detail Tanishk', error });
+    console.error('Error adding detail:', error);
+    res.status(500).json({ message: 'Error adding detail' });
   }
 });
 
-// Endpoint to fetch details data grouped by month
-router.get('/api/dashdetails/fetch', async (req, res) => {
+// Update a detail record (e.g. mark a follow-up appointment done or rescheduled)
+router.put('/:id', async (req, res) => {
   try {
-    // Fetch all details from the database
+    const detail = await Detail.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!detail) {
+      return res.status(404).json({ message: 'Detail not found' });
+    }
+    res.json(detail);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// Delete a detail record
+router.delete('/:id', async (req, res) => {
+  try {
+    const detail = await Detail.findByIdAndDelete(req.params.id);
+    if (!detail) {
+      return res.status(404).json({ message: 'Detail not found' });
+    }
+    await Patient.findByIdAndUpdate(detail.patient, { $pull: { details: detail._id } });
+    res.json({ message: 'Detail deleted' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error deleting detail' });
+  }
+});
+
+// Endpoint to fetch monthly revenue (mrp x quantity) for dashboard charts
+router.get('/revenue/fetch', async (req, res) => {
+  try {
+    const rows = await Detail.aggregate([
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m', date: '$dateAdded' } },
+          revenue: { $sum: { $multiply: ['$mrp', { $ifNull: ['$quantity', 1] }] } },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+    res.json(rows.map((r) => ({ month: r._id, revenue: r.revenue })));
+  } catch (error) {
+    console.error('Error fetching revenue:', error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+});
+
+// Endpoint to fetch upcoming (and overdue) follow-up appointments
+router.get('/appointments', async (req, res) => {
+  try {
+    const days = parseInt(req.query.days, 10) || 60;
+    const until = new Date(Date.now() + days * 86400000);
+
+    const details = await Detail.find({
+      nextAppointmentDate: { $ne: null, $lte: until },
+    })
+      .sort({ nextAppointmentDate: 1 })
+      .populate('patient', 'patientName ownerName mobileNumber species');
+
+    res.json(details);
+  } catch (error) {
+    console.error('Error fetching appointments:', error);
+    res.status(500).json({ message: 'Internal server error' });
+  }
+});
+
+// Endpoint to fetch details data grouped by month (for the dashboard chart)
+router.get('/dashdetails/fetch', async (req, res) => {
+  try {
     const details = await Detail.find().select('dateAdded');
 
-    if (!details || details.length === 0) {
-      return res.status(404).json({ message: 'No details found' });
-    }
-
-    // Process data to return the required details
     const groupedByMonth = details.reduce((acc, detail) => {
       const dateAdded = detail.dateAdded;
 
       // Check if dateAdded is valid
       if (!dateAdded || isNaN(new Date(dateAdded).getTime())) {
-        console.warn(`Invalid date value for detail ${detail._id}:`, dateAdded);
         return acc;
       }
 
@@ -75,11 +138,10 @@ router.get('/api/dashdetails/fetch', async (req, res) => {
       count: groupedByMonth[month]
     }));
 
-    // Return data
     res.json(data);
   } catch (error) {
     console.error('Error fetching details:', error);
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 });
 

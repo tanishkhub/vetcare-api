@@ -7,6 +7,7 @@ const detailSchema = new Schema({
   name: { type: String, required: true },
   brand: { type: String, required: true },
   mrp: { type: Number, required: true },
+  quantity: { type: Number, default: 1, min: 0 },
   nextAppointmentDate: { type: Date },
   ownerName: { type: String, required: true },
   patientName: { type: String, required: true },
