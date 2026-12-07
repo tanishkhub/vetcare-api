@@ -1,5 +1,5 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
+const { SignJWT, jwtVerify } = require('jose');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user.js');
 const { sendExpiryNotification } = require('./mailer');
@@ -11,6 +11,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'vetcare-dev-secret';
 if (!process.env.JWT_SECRET) {
   console.warn('JWT_SECRET is not set - using an insecure development secret.');
 }
+const secretKey = new TextEncoder().encode(JWT_SECRET);
 
 // Login route
 router.post('/login', async (req, res) => {
@@ -34,7 +35,11 @@ router.post('/login', async (req, res) => {
     }
 
     // Generate JWT
-    const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '8h' });
+    const token = await new SignJWT({ userId: user._id.toString() })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuedAt()
+      .setExpirationTime('8h')
+      .sign(secretKey);
 
     res.json({ token });
   } catch (error) {
@@ -44,7 +49,7 @@ router.post('/login', async (req, res) => {
 });
 
 // Middleware to protect routes
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
   const authHeader = req.header('Authorization') || '';
   const token = authHeader.replace('Bearer ', '');
 
@@ -53,8 +58,8 @@ const authMiddleware = (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded.userId;
+    const { payload } = await jwtVerify(token, secretKey);
+    req.user = payload.userId;
     next();
   } catch (error) {
     res.status(401).json({ message: 'Token is not valid' });
