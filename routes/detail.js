@@ -46,6 +46,21 @@ router.post('/:patientId', async (req, res) => {
   }
 });
 
+// Bulk update paid status for a set of detail records (invoice billing)
+// NOTE: must be registered before PUT /:id so 'mark-paid' isn't captured as an id
+router.put('/mark-paid', async (req, res) => {
+  const { ids, paid = true } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ message: 'ids must be a non-empty array' });
+  }
+  try {
+    await Detail.updateMany({ _id: { $in: ids } }, { paid: Boolean(paid) });
+    res.json({ message: `Marked ${ids.length} item(s) as ${paid ? 'paid' : 'unpaid'}` });
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating payment status' });
+  }
+});
+
 // Update a detail record (e.g. mark a follow-up appointment done or rescheduled)
 router.put('/:id', async (req, res) => {
   try {
